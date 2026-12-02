@@ -1311,12 +1311,14 @@ def import_data():
                 continue
 
             cols = list(rows[0].keys())
-            placeholders = ",".join(["?"] * len(cols))
+            placeholders = ",".join([f":{c}" for c in cols])
             col_list = ",".join(cols)
             sql = f"INSERT OR IGNORE INTO {table} ({col_list}) VALUES ({placeholders})"
 
+            params = [{c: r.get(c) for c in cols} for r in rows]
+
             with db.engine.connect() as conn:
-                conn.execute(db.text(sql), [tuple(r.get(c) for c in cols) for r in rows])
+                conn.execute(db.text(sql), params)
                 conn.commit()
             inserted[table] = len(rows)
             total += len(rows)
