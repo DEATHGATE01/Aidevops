@@ -4,7 +4,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://vidhanai-backend.onrender.com/api/:path*"
+      "destination": "https://aidevops.onrender.com/api/:path*"
     },
     {
       "source": "/:path*",
