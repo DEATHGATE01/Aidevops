@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vidhanai-backend
+  namespace: vidhanai
+  labels:
+    app: vidhanai
+    component: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vidhanai
+      component: backend
+  template:
+    metadata:
+      labels:
+        app: vidhanai
+        component: backend
+    spec:
+      containers:
+        - name: backend
+          # Build & push your image first, then update:
+          #   docker build -t <your-registry>/vidhanai-backend:latest backend/
+          #   docker push <your-registry>/vidhanai-backend:latest
+          image: vidhanai-backend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+          envFrom:
+            - secretRef:
+                name: vidhanai-secrets
+          env:
+            - name: PORT
+              value: "5000"
+            - name: FLASK_ENV
+              value: "production"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: vidhanai-secrets
+                  key: GROQ_API_KEY
+            - name: VIDHANAI_USE_LORA
+              value: "0"   # fine-tuned model disabled; Groq is the production backend
+            - name: VIDHANAI_USE_OLLAMA
+              value: "0"   # local fine-tuned model disabled; Groq is the production backend
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 15

@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vidhanai-frontend
+  namespace: vidhanai
+  labels:
+    app: vidhanai
+    component: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vidhanai
+      component: frontend
+  template:
+    metadata:
+      labels:
+        app: vidhanai
+        component: frontend
+    spec:
+      containers:
+        - name: frontend
+          # Build & push your image first, then update:
+          #   docker build -t <your-registry>/vidhanai-frontend:latest frontend_new/
+          #   docker push <your-registry>/vidhanai-frontend:latest
+          image: vidhanai-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          env:
+            - name: VITE_API_URL
+              value: "/api"
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
