@@ -1288,6 +1288,49 @@ def index_all_bills():
         return jsonify({'error': str(e)}), 500
 
 
+@api.route('/admin/import-data', methods=['POST'])
+def import_data():
+    """
+    Import VidhanAI data (JSON) into the Render SQLite DB.
+    Expects JSON body: { "bills": [...], "acts": [...], ... }
+    One-time setup to push local real data to production.
+    """
+    try:
+        payload = request.get_json(silent=True) or {}
+        if not isinstance(payload, dict):
+            return jsonify({'error': 'Body must be a JSON object of table-name -> rows'}), 400
+
+        inserted = {}
+        total = 0
+
+        for table, rows in payload.items():
+            if not isinstance(rows, list):
+                continue
+            if not rows:
+                inserted[table] = 0
+                continue
+
+            cols = list(rows[0].keys())
+            placeholders = ",".join(["?"] * len(cols))
+            col_list = ",".join(cols)
+            sql = f"INSERT OR IGNORE INTO {table} ({col_list}) VALUES ({placeholders})"
+
+            with db.engine.connect() as conn:
+                conn.execute(db.text(sql), [tuple(r.get(c) for c in cols) for r in rows])
+                conn.commit()
+            inserted[table] = len(rows)
+            total += len(rows)
+
+        return jsonify({
+            'success': True,
+            'message': f'Imported {total} rows across {len(inserted)} tables',
+            'details': inserted,
+        }), 200
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
 # ============================================================================
 # READING HISTORY
 # ============================================================================
