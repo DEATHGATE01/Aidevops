@@ -1310,18 +1310,34 @@ def import_data():
                 inserted[table] = 0
                 continue
 
-            cols = list(rows[0].keys())
+            # Only insert columns that actually exist in the target table
+            # (Render DB may have older schema than local export)
+            try:
+                with db.engine.connect() as conn:
+                    result = conn.execute(db.text(f"PRAGMA table_info({table})"))
+                    db_cols = [row[1] for row in result.fetchall()]
+            except Exception:
+                db_cols = list(rows[0].keys())
+
+            # Filter rows to existing columns, filling missing with None
+            clean_rows = []
+            for r in rows:
+                clean_rows.append({c: r.get(c) for c in db_cols if c in r})
+
+            cols = list(clean_rows[0].keys()) if clean_rows else []
+            if not cols:
+                inserted[table] = 0
+                continue
+
             placeholders = ",".join([f":{c}" for c in cols])
             col_list = ",".join(cols)
             sql = f"INSERT OR IGNORE INTO {table} ({col_list}) VALUES ({placeholders})"
 
-            params = [{c: r.get(c) for c in cols} for r in rows]
-
             with db.engine.connect() as conn:
-                conn.execute(db.text(sql), params)
+                conn.execute(db.text(sql), clean_rows)
                 conn.commit()
-            inserted[table] = len(rows)
-            total += len(rows)
+            inserted[table] = len(clean_rows)
+            total += len(clean_rows)
 
         return jsonify({
             'success': True,
