@@ -1,5 +1,5 @@
 {
-  "buildCommand": "cd frontend_new && npm install && npm run build",
+  "buildCommand": "npm install && npm run build",
   "outputDirectory": "dist",
   "rewrites": [
     {
