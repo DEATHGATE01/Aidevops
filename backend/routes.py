@@ -1960,7 +1960,13 @@ def agent_research():
         use_llm_planner = bool(data.get("use_llm_planner", False))
 
         # Import here to avoid loading crewai at Flask boot time
-        from agents import run_research
+        try:
+            from agents import run_research
+        except RuntimeError as exc:
+            # CrewAI not installed - fall back to offline research
+            from agents.offline_research import run_offline_research
+            result = run_offline_research(question, max_steps=max_steps)
+            return jsonify(result), 200
 
         result = run_research(
             question,

@@ -19,10 +19,30 @@ from __future__ import annotations
 import io
 import os
 import sys
+import time
+import uuid
 from pathlib import Path
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, g
 from flask_cors import CORS
+
+# Telemetry imports
+try:
+    from prometheus_flask_exporter import PrometheusMetrics
+    from telemetry import (
+        llm_requests_total,
+        llm_request_duration_seconds,
+        record_job,
+        trace,
+        span,
+    )
+except ImportError:
+    PrometheusMetrics = None
+    llm_requests_total = None
+    llm_request_duration_seconds = None
+    record_job = None
+    trace = None
+    span = None
 
 
 class _ResilientStdout(io.TextIOBase):
@@ -172,6 +192,37 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     )
     CORS(app, resources={r"/api/*": {"origins": cors_origins.split(",")}},
          supports_credentials=True)
+
+    # ------------------------------------------------------------------ #
+    # Telemetry: Prometheus metrics + request tracing
+    # ------------------------------------------------------------------ #
+    if PrometheusMetrics:
+        # This auto-registers: vidhanai_http_request_duration_seconds, 
+        # vidhanai_http_request_total, vidhanai_http_request_size_bytes, etc.
+        PrometheusMetrics(app, group_by='endpoint', defaults_prefix='vidhanai')
+
+    @app.before_request
+    def _telemetry_before():
+        """Attach correlation ID and start timer for each request."""
+        g.request_id = request.headers.get("X-Request-ID", uuid.uuid4().hex[:16])
+        g.start_time = time.perf_counter()
+
+    @app.after_request
+    def _telemetry_after(response):
+        """Log structured request info with correlation ID."""
+        duration_ms = round((time.perf_counter() - g.start_time) * 1000, 1)
+        response.headers["X-Request-ID"] = g.request_id
+        app.logger.info(
+            "request_completed",
+            extra={
+                "request_id": g.request_id,
+                "path": request.path,
+                "method": request.method,
+                "status": response.status_code,
+                "duration_ms": duration_ms,
+            }
+        )
+        return response
 
     # ------------------------------------------------------------------ #
     # Blueprint + routes

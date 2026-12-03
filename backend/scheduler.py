@@ -25,6 +25,12 @@ from flask import Flask
 
 from app import create_app
 from models import db, Bill, SearchHistory
+
+# Telemetry
+try:
+    from telemetry import record_job
+except ImportError:
+    record_job = None
 from src.scraping.prs_billtrack_scraper import PRSBillTrackScraper
 
 # Import our custom scripts. These live in scripts/setup/ and are designed to be
@@ -60,9 +66,13 @@ def job_fetch_new_bills():
                 print(f"✅ Indexed {len(new_bills)} new bills")
             else:
                 print(f"ℹ️  No new bills found")
+            if record_job:
+                record_job("fetch_new_bills", "success")
                 
         except Exception as e:
             print(f"❌ Error fetching new bills: {str(e)}")
+            if record_job:
+                record_job("fetch_new_bills", "error")
 
 def job_update_bill_data():
     """Job: Update existing bills with missing data (runs weekly)."""
@@ -81,9 +91,13 @@ def job_update_bill_data():
                 update_existing=False
             )
             print(f"✅ Bill data update complete")
+            if record_job:
+                record_job("update_bill_data", "success")
             
         except Exception as e:
             print(f"❌ Error updating bill data: {str(e)}")
+            if record_job:
+                record_job("update_bill_data", "error")
 
 def job_generate_popular_summaries():
     """Job: Generate summaries for popular bills (runs daily)."""
@@ -98,9 +112,13 @@ def job_generate_popular_summaries():
             # Generate summaries for bills searched in last 7 days
             generate_summaries_for_popular_bills(days=7, top_n=20)
             print(f"✅ Summary generation complete")
+            if record_job:
+                record_job("generate_summaries", "success")
             
         except Exception as e:
             print(f"❌ Error generating summaries: {str(e)}")
+            if record_job:
+                record_job("generate_summaries", "error")
 
 def job_cleanup_old_searches():
     """Job: Clean up search history older than 90 days (runs weekly)."""
@@ -121,9 +139,13 @@ def job_cleanup_old_searches():
 
             db.session.commit()
             print(f"✅ Deleted {deleted} old search records")
+            if record_job:
+                record_job("cleanup_searches", "success")
             
         except Exception as e:
             print(f"❌ Error cleaning search history: {str(e)}")
+            if record_job:
+                record_job("cleanup_searches", "error")
             db.session.rollback()
 
 def init_scheduler(app: Flask):
